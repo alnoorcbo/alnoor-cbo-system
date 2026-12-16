@@ -109,3 +109,11 @@ test('the permission can be taken away from a role', async () => {
   const t = (await login('treas')).body.token;
   assert.equal((await call('POST', '/api/projects', { title: 'Not allowed' }, t)).status, 403);
 });
+
+test('the member list tells officers each member\'s role, so the appointment form can offer only eligible members', async () => {
+  const list = (await call('GET', '/api/members?status=active', null, chair)).body;
+  const m = list.find(x => x.firstName === 'mem');
+  assert.equal(m.role, 'Ordinary Member');
+  assert.ok(list.some(x => x.role === 'Chairperson'));
+  assert.equal((await call('GET', '/api/members', null, member)).status, 403);
+});

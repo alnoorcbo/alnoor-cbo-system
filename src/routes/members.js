@@ -36,9 +36,11 @@ module.exports = function memberRoutes(pool) {
     try {
       const status = req.query.status;
       const r = status && STATUSES.includes(status)
-        ? await pool.query(`SELECT ${COLS} FROM members WHERE status = $1 ORDER BY id`, [status])
-        : await pool.query(`SELECT ${COLS} FROM members ORDER BY id`);
-      res.json(r.rows.map(withDates));
+        ? await pool.query(`SELECT ${COLS}, user_id AS "userId" FROM members WHERE status = $1 ORDER BY id`, [status])
+        : await pool.query(`SELECT ${COLS}, user_id AS "userId" FROM members ORDER BY id`);
+      const roles = await pool.query('SELECT id, role FROM users');
+      const roleOf = new Map(roles.rows.map(u => [u.id, u.role]));
+      res.json(r.rows.map(m => { const { userId, ...rest } = withDates(m); return { ...rest, role: roleOf.get(userId) || null }; }));
     } catch (err) { next(err); }
   });
 

@@ -635,15 +635,21 @@
       } catch (err) { holder.append(msg(err.message, true)); }
     }
     if (can('offices.propose')) {
-      const form = el('form', { class: 'card' }, el('h2', {}, 'Propose an office transfer'),
+      let candidates = [];
+      try { candidates = (await api('GET', '/members?status=active')).filter(m => m.role === 'Ordinary Member'); } catch { /* shown below */ }
+      const form = el('form', { class: 'card' }, el('h2', {}, 'Appoint an officer'),
+        el('p', { class: 'sub' }, 'Choose the office and the member. Only active ordinary members can be appointed. A member must first register, agree to the constitution and be approved on the Members tab. While you are the only officer, your appointment takes effect immediately. After that, other officers must approve it.'),
         el('label', { for: 'f_office' }, 'Office'), el('select', { id: 'f_office', name: 'office' }, OFFICE_ROLES.map(r => el('option', { value: r }, r))),
-        ...field('Nominee member ID (the ID column on the Members tab)', 'targetMemberId', 'number', { required: 'required', min: '1' }),
+        el('label', { for: 'f_targetMemberId' }, 'Member to appoint'),
+        candidates.length
+          ? el('select', { id: 'f_targetMemberId', name: 'targetMemberId', required: 'required' }, el('option', { value: '' }, 'Choose...'), candidates.map(m => el('option', { value: m.id }, m.firstName + ' ' + m.lastName + ' (ID ' + m.id + ')')))
+          : el('p', { class: 'msg err' }, 'No member can be appointed yet. Ask them to register, then approve them on the Members tab.'),
         ...field('Reason / authority (e.g. elected at AGM on ...)', 'reason', 'text', { required: 'required', minlength: '3' }),
-        el('button', { class: 'primary', type: 'submit' }, 'Propose'));
+        el('button', { class: 'primary', type: 'submit' }, 'Appoint'));
       form.addEventListener('submit', async e => {
         e.preventDefault(); clear(out);
         try {
-          const r = await api('POST', '/offices/transfers', { office: form.elements.office.value, targetMemberId: Number(val(form, 'targetMemberId')), reason: val(form, 'reason') });
+          const r = await api('POST', '/offices/transfers', { office: form.elements.office.value, targetMemberId: Number(form.elements.targetMemberId.value), reason: val(form, 'reason') });
           out.append(msg(r.status === 'executed' ? 'Appointed.' : 'Proposed. Waiting for ' + r.requiredApprovals + ' approval(s) from other officers.')); load();
         } catch (err) { out.append(msg(err.message, true)); }
       });
