@@ -1,6 +1,6 @@
 const express = require('express');
 const { audit } = require('../audit');
-const { str, isDate, toCents } = require('../validate');
+const { str, isDate, toCents, withDates } = require('../validate');
 const { requirePermission } = require('../middleware');
 
 const COLS = `c.id, c.member_id AS "memberId", c.amount_cents AS "amountCents", c.category, c.contribution_date AS "contributionDate",
@@ -16,7 +16,19 @@ module.exports = function contributionRoutes(pool) {
         `SELECT ${COLS} FROM contributions c JOIN members m ON m.id = c.member_id
          WHERE m.user_id = $1 ORDER BY c.contribution_date DESC, c.id DESC`, [req.user.id]);
       const total = r.rows.reduce((s, x) => s + Number(x.amountCents), 0);
-      res.json({ totalCents: total, entries: r.rows });
+      res.json({ totalCents: total, entries: r.rows.map(withDates) });
+    } catch (err) { next(err); }
+  });
+
+  // Every ACTIVE member may see the group's overall total. It reveals no individual's contributions.
+  router.get('/group-total', async (req, res, next) => {
+    try {
+      const m = await pool.query('SELECT status FROM members WHERE user_id = $1', [req.user.id]);
+      if (!m.rows[0] || m.rows[0].status !== 'active') {
+        return res.status(403).json({ error: 'Group totals are available to active members.' });
+      }
+      const r = await pool.query('SELECT COALESCE(SUM(amount_cents),0) AS total FROM contributions');
+      res.json({ totalCents: Number(r.rows[0].total) });
     } catch (err) { next(err); }
   });
 
@@ -33,7 +45,7 @@ module.exports = function contributionRoutes(pool) {
       const id = parseInt(req.params.memberId, 10);
       if (!Number.isInteger(id)) return res.status(400).json({ error: 'Invalid member id.' });
       const r = await pool.query(`SELECT ${COLS} FROM contributions c WHERE c.member_id = $1 ORDER BY c.contribution_date DESC, c.id DESC`, [id]);
-      res.json(r.rows);
+      res.json(r.rows.map(withDates));
     } catch (err) { next(err); }
   });
 

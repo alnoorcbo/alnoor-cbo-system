@@ -1,4 +1,8 @@
-const { Pool } = require('pg');
+const { Pool, types } = require('pg');
+
+// A DATE column is a calendar day, not a moment in time. Return it as 'YYYY-MM-DD' text so that no timezone
+// (e.g. Kenya, UTC+3) can shift it to the previous day.
+types.setTypeParser(1082, v => v);
 
 // DATABASE_SSL: "require" = encrypted connection (hosted databases such as Supabase);
 //               "verify"  = encrypted and the server certificate is verified;

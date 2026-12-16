@@ -44,3 +44,29 @@ button.small{min-height:40px}
 .member .sub{font-size:.85rem;color:#4b5a52}
 .member .actions{display:flex;gap:.4rem;flex-wrap:wrap;align-items:center}
 .member .actions select{width:auto;min-width:8.5rem}
+
+/* ===== Islamic theme: emerald, gold and ivory with an eight-pointed-star pattern ===== */
+:root{--g:#0b4d36;--g2:#e6f1ea;--gold:#b8922a;--gold2:#e7d58f;--ivory:#f8f4e6;--bd:#dccfa3;--tx:#1c2a22;--bg:var(--ivory)}
+body{background-color:var(--ivory);background-image:url("data:image/svg+xml,%3Csvg%20xmlns='http://www.w3.org/2000/svg'%20width='72'%20height='72'%20viewBox='0%200%2072%2072'%3E%3Cg%20fill='none'%20stroke='%23a98a2c'%20stroke-opacity='.22'%20stroke-width='1'%3E%3Crect%20x='18'%20y='18'%20width='36'%20height='36'/%3E%3Cpolygon%20points='36%2C11.8%2060.2%2C36%2036%2C60.2%2011.8%2C36'/%3E%3Ccircle%20cx='36'%20cy='36'%20r='5'/%3E%3Cpath%20d='M0%200L9%200M0%200L0%209M72%200L63%200M72%200L72%209M0%2072L9%2072M0%2072L0%2063M72%2072L63%2072M72%2072L72%2063'/%3E%3C/g%3E%3C/svg%3E");background-size:72px 72px;color:var(--tx)}
+.bar{background-color:var(--g);background-image:url("data:image/svg+xml,%3Csvg%20xmlns='http://www.w3.org/2000/svg'%20width='72'%20height='72'%20viewBox='0%200%2072%2072'%3E%3Cg%20fill='none'%20stroke='%23f1e3a6'%20stroke-opacity='.16'%20stroke-width='1'%3E%3Crect%20x='18'%20y='18'%20width='36'%20height='36'/%3E%3Cpolygon%20points='36%2C11.8%2060.2%2C36%2036%2C60.2%2011.8%2C36'/%3E%3Ccircle%20cx='36'%20cy='36'%20r='5'/%3E%3Cpath%20d='M0%200L9%200M0%200L0%209M72%200L63%200M72%200L72%209M0%2072L9%2072M0%2072L0%2063M72%2072L63%2072M72%2072L72%2063'/%3E%3C/g%3E%3C/svg%3E");background-size:72px 72px;border-bottom:3px solid var(--gold);box-shadow:0 2px 6px rgba(0,0,0,.18)}
+.bar h1{font-family:Georgia,'Times New Roman',serif;letter-spacing:.03em;color:#fff}
+.bar button{background:var(--gold2);color:#3a2c00}
+.card{background:#fffdf6;border:1px solid var(--bd);border-top:3px solid var(--gold);box-shadow:0 1px 4px rgba(60,48,10,.08)}
+h2{color:var(--g);font-family:Georgia,'Times New Roman',serif}
+button.primary{background:var(--g);border:1px solid var(--gold)}
+button.primary:hover{background:#08382a}
+button.small{background:var(--g2);border-color:var(--bd);color:var(--g)}
+.tabs button{background:#fffdf6;border-color:var(--bd);color:var(--g)}
+.tabs button.on{background:var(--g);color:var(--gold2);border-color:var(--gold)}
+th{color:var(--g)}
+.pill{background:var(--g2);border:1px solid var(--bd)}
+input,select,textarea{background:#fff;border-color:var(--bd)}
+input:focus,select:focus,textarea:focus,button:focus-visible{outline:2px solid var(--gold);outline-offset:1px}
+.msg{background:var(--g2);border-left:4px solid var(--gold)}
+.msg.err{background:#fde7e9;border-left-color:var(--er)}
+.brand{text-align:center;padding:1.2rem .5rem .4rem}
+.brand .biglogo{width:92px;height:92px;border-radius:50%;object-fit:cover;border:3px solid var(--gold);background:#fff;margin-bottom:.4rem}
+.brand .bismillah{font-size:1.6rem;color:var(--g);font-family:'Amiri','Scheherazade New','Noto Naskh Arabic','Traditional Arabic','Geeza Pro','Segoe UI',serif;line-height:1.8}
+.brand h2{margin:.1rem 0;font-size:1.5rem}
+.brand .slogan{margin:.2rem 0 0;color:#5a4a14;font-style:italic}
+.sitefoot{text-align:center;color:#5a4a14;font-size:.8rem;padding:1.2rem .75rem 2rem}

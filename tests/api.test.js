@@ -197,3 +197,22 @@ test('database connection settings: SSL modes are explicit and sslmode in the UR
   assert.throws(() => buildPoolConfig(url, { DATABASE_SSL: 'maybe' }));
   assert.throws(() => buildPoolConfig('', {}));
 });
+
+test('active members see the group total (and nothing individual); pending members do not', async () => {
+  const active = await call('GET', '/api/contributions/group-total', null, memberToken);
+  assert.equal(active.status, 200);
+  assert.deepEqual(Object.keys(active.body), ['totalCents']);
+  const summary = await call('GET', '/api/contributions/summary', null, treasurer);
+  assert.equal(active.body.totalCents, summary.body.totalCents);
+  const pendingReg = await call('POST', '/api/auth/register', reg(50));
+  assert.equal((await call('GET', '/api/contributions/group-total', null, pendingReg.body.token)).status, 403);
+  assert.equal((await call('GET', '/api/contributions/group-total')).status, 401);
+  assert.equal((await call('GET', `/api/contributions/member/${memberId}`, null, memberToken)).status, 403);
+});
+
+test('calendar dates are returned exactly as entered, whatever the server timezone', async () => {
+  const mine = await call('GET', '/api/contributions/me', null, memberToken);
+  assert.ok(mine.body.entries.length > 0);
+  for (const e of mine.body.entries) assert.match(e.contributionDate, /^\d{4}-\d{2}-\d{2}$/);
+  assert.ok(mine.body.entries.some(e => e.contributionDate === '2026-12-01'));
+});

@@ -1,6 +1,6 @@
 const express = require('express');
 const { audit } = require('../audit');
-const { STATUSES, str } = require('../validate');
+const { STATUSES, str, withDates } = require('../validate');
 const { requirePermission } = require('../middleware');
 const { permissionsFor, hasPermission } = require('../permissions');
 
@@ -15,7 +15,7 @@ module.exports = function memberRoutes(pool) {
     try {
       const r = await pool.query(`SELECT ${COLS} FROM members WHERE user_id = $1`, [req.user.id]);
       if (!r.rows[0]) return res.status(404).json({ error: 'No member record is linked to this account.' });
-      res.json({ ...r.rows[0], role: req.user.role, permissions: await permissionsFor(pool, req.user.role) });
+      res.json({ ...withDates(r.rows[0]), role: req.user.role, permissions: await permissionsFor(pool, req.user.role) });
     } catch (err) { next(err); }
   });
 
@@ -25,7 +25,7 @@ module.exports = function memberRoutes(pool) {
       const r = status && STATUSES.includes(status)
         ? await pool.query(`SELECT ${COLS} FROM members WHERE status = $1 ORDER BY id`, [status])
         : await pool.query(`SELECT ${COLS} FROM members ORDER BY id`);
-      res.json(r.rows);
+      res.json(r.rows.map(withDates));
     } catch (err) { next(err); }
   });
 
@@ -39,7 +39,7 @@ module.exports = function memberRoutes(pool) {
       // Ordinary members get the same 404 for "not mine" as for "does not exist".
       if (!member || (!isOfficer && member.userId !== req.user.id)) return res.status(404).json({ error: 'Member not found.' });
       delete member.userId;
-      res.json(member);
+      res.json(withDates(member));
     } catch (err) { next(err); }
   });
 

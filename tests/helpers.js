@@ -1,3 +1,4 @@
+require('../src/db'); // registers the DATE type parser used by the app
 // Test database: real PostgreSQL when TEST_DATABASE_URL is set, otherwise the in-memory emulator.
 async function makePool() {
   if (process.env.TEST_DATABASE_URL) {

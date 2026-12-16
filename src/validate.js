@@ -21,4 +21,19 @@ function toCents(v) {
   return cents > 0 ? cents : null;
 }
 
-module.exports = { ROLES, STATUSES, str, isDate, toCents };
+// A calendar date must never be shifted by the server's timezone. The database driver is set to return DATE
+// columns as 'YYYY-MM-DD' text; this keeps the same guarantee if a driver (e.g. the test emulator) hands back a Date at UTC midnight.
+function dateOnly(v) {
+  if (!(v instanceof Date)) return v;
+  const p = n => String(n).padStart(2, '0');
+  return `${v.getUTCFullYear()}-${p(v.getUTCMonth() + 1)}-${p(v.getUTCDate())}`;
+}
+function withDates(row) {
+  if (!row) return row;
+  const out = { ...row };
+  if (out.contributionDate !== undefined) out.contributionDate = dateOnly(out.contributionDate);
+  if (out.dateOfBirth !== undefined) out.dateOfBirth = dateOnly(out.dateOfBirth);
+  return out;
+}
+
+module.exports = { ROLES, STATUSES, str, isDate, toCents, dateOnly, withDates };

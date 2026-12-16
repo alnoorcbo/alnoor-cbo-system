@@ -66,6 +66,12 @@
     who.textContent = ''; logoutBtn.hidden = true; clear(app);
     mode = mode || 'login';
     const out = el('div');
+    const big = el('img', { src: 'logo.jpg', alt: 'Al-Noor CBO logo', class: 'biglogo' });
+    big.addEventListener('error', () => big.remove());
+    app.append(el('div', { class: 'brand' }, big,
+      el('div', { class: 'bismillah', lang: 'ar', dir: 'rtl' }, '\u0628\u0633\u0645 \u0627\u0644\u0644\u0647 \u0627\u0644\u0631\u062d\u0645\u0646 \u0627\u0644\u0631\u062d\u064a\u0645'),
+      el('h2', {}, 'Al-Noor CBO'),
+      el('p', { class: 'slogan' }, 'Together for a Productive and Prosperous Community')));
     const form = el('form', { class: 'card', autocomplete: 'on' });
     if (mode === 'login') {
       form.append(el('h2', {}, 'Log in'),
@@ -152,6 +158,12 @@
       const rows = c.entries.map(x => el('tr', {},
         el('td', {}, fdate(x.contributionDate)), el('td', {}, x.entryType),
         el('td', { class: Number(x.amountCents) < 0 ? 'neg' : '' }, kes(x.amountCents)), el('td', {}, x.paymentReference || '')));
+      if (m.status === 'active') {
+        try {
+          const g = await api('GET', '/contributions/group-total');
+          root.append(el('div', { class: 'card' }, el('h2', {}, 'Group total'), el('p', {}, kes(g.totalCents) + ' contributed by all members together. Individual members\' contributions are private.')));
+        } catch { /* optional card */ }
+      }
       root.append(el('div', { class: 'card' }, el('h2', {}, 'My contributions — total ' + kes(c.totalCents)),
         rows.length ? el('div', { class: 'scroll' }, el('table', {}, el('thead', {}, el('tr', {}, ...['Date', 'Type', 'Amount', 'Reference'].map(h => el('th', {}, h)))), el('tbody', {}, rows)))
           : el('p', {}, 'No contributions recorded yet.')));
