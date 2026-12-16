@@ -1,0 +1,21 @@
+# Render Blueprint for the Al-Noor CBO web service. The database lives in Supabase (see docs/HANDOVER.md).
+services:
+  - type: web
+    name: alnoor-cbo
+    runtime: node
+    plan: free
+    region: frankfurt
+    buildCommand: npm ci --omit=dev
+    startCommand: npm start
+    healthCheckPath: /api/health
+    envVars:
+      - key: DATABASE_URL
+        sync: false          # paste the Supabase *Session pooler* connection string in the Render dashboard
+      - key: DATABASE_SSL
+        value: require
+      - key: JWT_SECRET
+        generateValue: true
+      - key: JWT_EXPIRES_IN
+        value: 8h
+      - key: TRUST_PROXY
+        value: "1"

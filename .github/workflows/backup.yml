@@ -1,0 +1,33 @@
+# Daily encrypted database backup, stored by GitHub separately from the web host and the database.
+# Needs two repository secrets: BACKUP_DATABASE_URL (Supabase connection string) and BACKUP_PASSPHRASE.
+name: Database backup
+on:
+  schedule:
+    - cron: '0 2 * * *'
+  workflow_dispatch: {}
+jobs:
+  backup:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Install PostgreSQL 17 client
+        run: |
+          sudo apt-get install -y curl ca-certificates
+          sudo install -d /usr/share/postgresql-common/pgdg
+          sudo curl -o /usr/share/postgresql-common/pgdg/apt.postgresql.org.asc --fail https://www.postgresql.org/media/keys/ACCC4CF8.asc
+          sudo sh -c 'echo "deb [signed-by=/usr/share/postgresql-common/pgdg/apt.postgresql.org.asc] https://apt.postgresql.org/pub/repos/apt $(lsb_release -cs)-pgdg main" > /etc/apt/sources.list.d/pgdg.list'
+          sudo apt-get update
+          sudo apt-get install -y postgresql-client-17
+      - name: Dump and encrypt
+        env:
+          DATABASE_URL: ${{ secrets.BACKUP_DATABASE_URL }}
+          PASSPHRASE: ${{ secrets.BACKUP_PASSPHRASE }}
+          PGSSLMODE: require
+        run: |
+          pg_dump --format=custom --no-owner --no-privileges --file backup.dump "$DATABASE_URL"
+          gpg --batch --yes --pinentry-mode loopback --passphrase "$PASSPHRASE" --symmetric --cipher-algo AES256 --output "alnoor-cbo-$(date -u +%Y%m%d).dump.gpg" backup.dump
+          rm backup.dump
+      - uses: actions/upload-artifact@v4
+        with:
+          name: alnoor-cbo-backup
+          path: alnoor-cbo-*.dump.gpg
+          retention-days: 30
