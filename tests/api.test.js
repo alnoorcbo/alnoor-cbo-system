@@ -1,6 +1,6 @@
 const test = require('node:test');
 const assert = require('node:assert/strict');
-const { makePool } = require('./helpers');
+const { makePool, publishConstitution, withAcceptance } = require('./helpers');
 const { runMigrations } = require('../src/migrate');
 const { createApp } = require('../src/app');
 const { createOfficer } = require('../scripts/create-admin');
@@ -12,7 +12,7 @@ async function call(method, path, body, token) {
   const res = await fetch(base + path, {
     method,
     headers: { 'Content-Type': 'application/json', ...(token ? { Authorization: 'Bearer ' + token } : {}) },
-    body: body ? JSON.stringify(body) : undefined,
+    body: body ? JSON.stringify(withAcceptance(path, body)) : undefined,
   });
   let json = null;
   try { json = await res.json(); } catch { /* none */ }
@@ -27,6 +27,7 @@ const reg = (n, extra = {}) => ({
 test.before(async () => {
   pool = await makePool();
   await runMigrations(pool);
+  await publishConstitution(pool);
   server = createApp(pool, config, { rateLimits: false }).listen(0);
   base = 'http://127.0.0.1:' + server.address().port;
 });
@@ -89,6 +90,7 @@ test('protected routes need a valid token', async () => {
 });
 
 test('member A cannot read member B, and gets the same 404 as a missing member', async () => {
+  await pool.query("UPDATE members SET status = 'active' WHERE user_id IN (SELECT id FROM users WHERE username IN ('user1','user2'))");
   const a = await call('POST', '/api/auth/login', { username: 'user1', password: 'a-very-long-password-1' });
   const b = await call('POST', '/api/auth/login', { username: 'user2', password: 'a-very-long-password-2' });
   const bMe = await call('GET', '/api/members/me', null, b.body.token);
@@ -97,6 +99,7 @@ test('member A cannot read member B, and gets the same 404 as a missing member',
   assert.equal(cross.status, 404);
   assert.equal(missing.status, 404);
   assert.equal((await call('GET', '/api/members', null, a.body.token)).status, 403);
+  await pool.query("UPDATE members SET status = 'pending' WHERE user_id IN (SELECT id FROM users WHERE username IN ('user1','user2'))");
 });
 
 let chair, treasurer, memberToken, memberId;
@@ -115,7 +118,9 @@ test('only member administrators can change status, and history is recorded', as
   assert.equal((await call('PATCH', `/api/members/${memberId}/status`, { status: 'active' }, memberToken)).status, 403);
   assert.equal((await call('PATCH', `/api/members/${memberId}/status`, { status: 'active' }, treasurer)).status, 403);
   assert.equal((await call('PATCH', `/api/members/${memberId}/status`, { status: 'bogus' }, chair)).status, 400);
-  const ok = await call('PATCH', `/api/members/${memberId}/status`, { status: 'active', reason: 'Approved at meeting' }, chair);
+  assert.equal((await call('PATCH', `/api/members/${memberId}/status`, { status: 'active' }, chair)).status, 409); // approving goes through /approve
+  assert.equal((await call('POST', `/api/members/${memberId}/approve`, {}, chair)).status, 400); // fee must be confirmed or waived
+  const ok = await call('POST', `/api/members/${memberId}/approve`, { feeReceived: true, note: 'Approved at meeting' }, chair);
   assert.equal(ok.status, 200);
   const hist = await call('GET', `/api/members/${memberId}/history`, null, chair);
   assert.equal(hist.body.length, 2);
@@ -124,9 +129,11 @@ test('only member administrators can change status, and history is recorded', as
 
 test('contributions: only finance roles record; amounts validated; pending members refused', async () => {
   const pending = (await call('GET', '/api/members/me', null, (await call('POST', '/api/auth/login', { username: 'user2', password: 'a-very-long-password-2' })).body.token)).body.id;
-  const body = { memberId, amount: '30', contributionDate: '2026-12-01', paymentReference: 'QWE123' };
+  const body = { memberId, amount: '30', category: 'daily', contributionDate: '2026-12-01', paymentReference: 'QWE123' };
   assert.equal((await call('POST', '/api/contributions', body, memberToken)).status, 403);
   assert.equal((await call('POST', '/api/contributions', { ...body, amount: '-5' }, treasurer)).status, 400);
+  { const { category, ...noKind } = body; assert.equal((await call('POST', '/api/contributions', noKind, treasurer)).status, 400); } // the kind must always be stated
+  assert.equal((await call('POST', '/api/contributions', { ...body, category: 'pocket money' }, treasurer)).status, 400);
   assert.equal((await call('POST', '/api/contributions', { ...body, amount: '1.234' }, treasurer)).status, 400);
   assert.equal((await call('POST', '/api/contributions', { ...body, memberId: pending }, treasurer)).status, 409);
   const ok = await call('POST', '/api/contributions', body, treasurer);
@@ -162,7 +169,7 @@ test('corrections are reversal entries; nothing is edited or deleted; no double 
 test('sensitive actions are audited', async () => {
   const r = await pool.query('SELECT action FROM audit_logs');
   const actions = new Set(r.rows.map(x => x.action));
-  for (const a of ['REGISTER', 'LOGIN', 'LOGIN_FAILED', 'MEMBER_STATUS_CHANGE', 'CONTRIBUTION_RECORDED', 'CONTRIBUTION_REVERSED']) {
+  for (const a of ['REGISTER', 'LOGIN', 'LOGIN_FAILED', 'MEMBER_APPROVED', 'CONTRIBUTION_RECORDED', 'CONTRIBUTION_REVERSED']) {
     assert.ok(actions.has(a), 'missing audit action ' + a);
   }
 });

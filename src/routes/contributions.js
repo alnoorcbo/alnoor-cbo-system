@@ -6,6 +6,8 @@ const { requirePermission } = require('../middleware');
 const COLS = `c.id, c.member_id AS "memberId", c.amount_cents AS "amountCents", c.category, c.contribution_date AS "contributionDate",
   c.payment_reference AS "paymentReference", c.entry_type AS "entryType", c.reverses_id AS "reversesId", c.notes, c.created_at AS "createdAt"`;
 
+const CATEGORIES = ['daily', 'weekly', 'monthly', 'registration_fee', 'special'];
+
 module.exports = function contributionRoutes(pool) {
   const router = express.Router();
 
@@ -53,14 +55,14 @@ module.exports = function contributionRoutes(pool) {
     const b = req.body || {};
     const memberId = Number.isInteger(b.memberId) ? b.memberId : parseInt(b.memberId, 10);
     const cents = toCents(b.amount);
-    const category = str(b.category || 'daily', { max: 40 });
+    const category = b.category;
     const date = b.contributionDate;
     const reference = str(b.paymentReference, { max: 60 });
     const notes = str(b.notes, { max: 255 });
     const errors = [];
     if (!Number.isInteger(memberId)) errors.push('memberId is required');
     if (!cents) errors.push('amount must be a positive number of shillings with at most 2 decimals');
-    if (!category) errors.push('category is invalid');
+    if (!CATEGORIES.includes(category)) errors.push('category must be one of: ' + CATEGORIES.join(', ') + ' (say what kind of contribution this is)');
     if (!isDate(date)) errors.push('contributionDate must be YYYY-MM-DD');
     if (errors.length) return res.status(400).json({ error: 'Invalid contribution.', details: errors });
     const client = await pool.connect();

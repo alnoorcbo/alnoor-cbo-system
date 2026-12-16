@@ -70,3 +70,7 @@ input:focus,select:focus,textarea:focus,button:focus-visible{outline:2px solid v
 .brand h2{margin:.1rem 0;font-size:1.5rem}
 .brand .slogan{margin:.2rem 0 0;color:#5a4a14;font-style:italic}
 .sitefoot{text-align:center;color:#5a4a14;font-size:.8rem;padding:1.2rem .75rem 2rem}
+
+.panel{flex-basis:100%;background:var(--g2);border:1px solid var(--bd);border-radius:8px;padding:.6rem .8rem;margin-top:.3rem}
+.panel p{margin:.3rem 0}
+.panel input[type=text],.panel select{margin:.3rem 0}

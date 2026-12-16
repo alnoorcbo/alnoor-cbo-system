@@ -1,26 +1,27 @@
 const test = require('node:test');
 const assert = require('node:assert/strict');
-const { makePool } = require('./helpers');
+const { makePool, publishConstitution, withAcceptance } = require('./helpers');
 const { runMigrations } = require('../src/migrate');
 const { createApp } = require('../src/app');
 const { createOfficer } = require('../scripts/create-admin');
 
 const config = { jwtSecret: 'y'.repeat(40), jwtExpiresIn: '1h', corsOrigin: false };
 let pool, server, base;
+let phoneSeq = 0;
 const PW = n => 'long-enough-password-' + n;
 
 async function call(method, path, body, token) {
   const res = await fetch(base + path, {
     method, headers: { 'Content-Type': 'application/json', ...(token ? { Authorization: 'Bearer ' + token } : {}) },
-    body: body ? JSON.stringify(body) : undefined });
+    body: body ? JSON.stringify(withAcceptance(path, body)) : undefined });
   let json = null; try { json = await res.json(); } catch { /* none */ }
   return { status: res.status, body: json };
 }
 const login = async n => (await call('POST', '/api/auth/login', { username: n, password: PW(n) })).body.token;
 async function newMember(n, chairToken) {
-  const r = await call('POST', '/api/auth/register', { username: n, email: n + '@example.com', password: PW(n), firstName: n, lastName: 'T', phoneNumber: '07123456' + String(n.length).padStart(2, '0') });
+  const r = await call('POST', '/api/auth/register', { username: n, email: n + '@example.com', password: PW(n), firstName: n, lastName: 'T', phoneNumber: '07' + String(10000000 + (++phoneSeq)) });
   const memberId = r.body.memberId;
-  if (chairToken) await call('PATCH', `/api/members/${memberId}/status`, { status: 'active', reason: 'ok' }, chairToken);
+  if (chairToken) await call('POST', `/api/members/${memberId}/approve`, { feeReceived: true }, chairToken);
   return { memberId, token: r.body.token };
 }
 const roleOf = async n => (await pool.query('SELECT role FROM users WHERE username = $1', [n])).rows[0].role;
@@ -28,6 +29,7 @@ const roleOf = async n => (await pool.query('SELECT role FROM users WHERE userna
 test.before(async () => {
   pool = await makePool();
   await runMigrations(pool);
+  await publishConstitution(pool);
   server = createApp(pool, config, { rateLimits: false }).listen(0);
   base = 'http://127.0.0.1:' + server.address().port;
   await createOfficer(pool, { username: 'chair', email: 'chair@example.com', password: PW('chair'), firstName: 'Chair', lastName: 'P', phone: '0700000001', role: 'Chairperson' });
@@ -79,7 +81,7 @@ test('final rejection: a transfer that can no longer reach its threshold is reje
 test('chairperson succession: outgoing chair loses access at once, history stays intact, nominee gains it', async () => {
   const treas = await login('treasa');
   // A contribution recorded by the outgoing chairperson must survive the transition.
-  await call('POST', '/api/contributions', { memberId: mD.memberId, amount: '30', contributionDate: '2026-12-01', paymentReference: 'SUCC1' }, chair);
+  await call('POST', '/api/contributions', { memberId: mD.memberId, amount: '30', category: 'monthly', contributionDate: '2026-12-01', paymentReference: 'SUCC1' }, chair);
   const p = await call('POST', '/api/offices/transfers', { office: 'Chairperson', targetMemberId: mD.memberId, reason: 'Chairperson resigned' }, treas);
   assert.equal(p.body.requiredApprovals, 2);
   const secra = await login('secra');

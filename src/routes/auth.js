@@ -3,7 +3,10 @@ const crypto = require('crypto');
 const passwords = require('../passwords');
 const jwt = require('jsonwebtoken');
 const { audit } = require('../audit');
-const { str, isDate } = require('../validate');
+const { str, isDate, normPhone } = require('../validate');
+
+const MAX_FAILS = 8;
+const LOCK_MINUTES = 15;
 
 module.exports = function authRoutes(pool, config) {
   const router = express.Router();
@@ -29,43 +32,67 @@ module.exports = function authRoutes(pool, config) {
     if (b.dateOfBirth && !isDate(b.dateOfBirth)) errors.push('dateOfBirth must be YYYY-MM-DD');
     if (errors.length) return res.status(400).json({ error: 'Invalid registration.', details: errors });
 
-    const hash = await passwords.hashPassword(password);
-    const client = await pool.connect();
     try {
-      await client.query('BEGIN');
-      const dup = await client.query('SELECT 1 FROM users WHERE username = $1 OR email = $2', [username, email.toLowerCase()]);
-      if (dup.rows.length) {
-        await client.query('ROLLBACK');
-        return res.status(409).json({ error: 'That username or email is already registered.' });
+      // Nobody can register without reading and agreeing to the current constitution.
+      const cur = await pool.query('SELECT id FROM constitution_versions WHERE is_current = TRUE');
+      if (!cur.rows[0]) return res.status(503).json({ error: 'Registration is not open yet. The officers have not published the constitution.' });
+      if (b.acceptConstitution !== true || Number(b.constitutionVersionId) !== cur.rows[0].id) {
+        return res.status(400).json({ error: 'You must read and accept the constitution to register.' });
       }
-      // Role is fixed here; the client can never choose it.
-      const u = await client.query(
-        "INSERT INTO users (username, email, password_hash, role) VALUES ($1,$2,$3,'Ordinary Member') RETURNING id, username, role",
-        [username, email.toLowerCase(), hash]
-      );
-      const user = u.rows[0];
-      const m = await client.query(
-        `INSERT INTO members (user_id, first_name, last_name, other_names, phone_number, date_of_birth, gender, physical_address, status)
-         VALUES ($1,$2,$3,$4,$5,$6,$7,$8,'pending') RETURNING id`,
-        [user.id, firstName, lastName, str(b.otherNames, { max: 120 }), phoneNumber,
-         b.dateOfBirth || null, str(b.gender, { max: 20 }), str(b.physicalAddress, { max: 255 })]
-      );
-      const memberId = m.rows[0].id;
-      await client.query('UPDATE members SET an_number = $1 WHERE id = $2', ['AN' + String(memberId).padStart(4, '0'), memberId]);
-      await client.query(
-        'INSERT INTO membership_status_history (member_id, old_status, new_status, changed_by, reason) VALUES ($1,NULL,$2,$3,$4)',
-        [memberId, 'pending', user.id, 'Self registration']
-      );
-      await audit(client, user.id, 'REGISTER', 'member', memberId, { username });
-      await client.query('COMMIT');
-      res.status(201).json({ token: sign(user), user: { id: user.id, username: user.username, role: user.role }, memberId, status: 'pending' });
-    } catch (err) {
-      try { await client.query('ROLLBACK'); } catch { /* ignore */ }
-      if (err && err.code === '23505') return res.status(409).json({ error: 'That username or email is already registered.' });
-      next(err);
-    } finally {
-      client.release();
-    }
+      const versionId = cur.rows[0].id;
+
+      // People who were banned cannot come back through the front door. The reply does not say why.
+      const phoneNorm = normPhone(phoneNumber);
+      const blocked = await pool.query("SELECT 1 FROM blocked_identities WHERE (kind = 'email' AND value = $1) OR (kind = 'phone' AND value = $2)", [email.toLowerCase(), phoneNorm]);
+      if (blocked.rows.length) {
+        await audit(pool, null, 'REGISTER_BLOCKED', 'user', null, { username });
+        return res.status(403).json({ error: 'We could not accept this registration. Please contact the officers.' });
+      }
+
+      const phones = await pool.query('SELECT phone_number FROM members');
+      if (phones.rows.some(r => normPhone(r.phone_number) === phoneNorm)) {
+        return res.status(409).json({ error: 'That username, email or phone number is already registered.' });
+      }
+
+      const hash = await passwords.hashPassword(password);
+      const client = await pool.connect();
+      try {
+        await client.query('BEGIN');
+        const dup = await client.query('SELECT 1 FROM users WHERE username = $1 OR email = $2', [username, email.toLowerCase()]);
+        if (dup.rows.length) {
+          await client.query('ROLLBACK');
+          return res.status(409).json({ error: 'That username, email or phone number is already registered.' });
+        }
+        // Role is fixed here; the client can never choose it.
+        const u = await client.query(
+          "INSERT INTO users (username, email, password_hash, role) VALUES ($1,$2,$3,'Ordinary Member') RETURNING id, username, role",
+          [username, email.toLowerCase(), hash]
+        );
+        const user = u.rows[0];
+        const m = await client.query(
+          `INSERT INTO members (user_id, first_name, last_name, other_names, phone_number, date_of_birth, gender, physical_address, status)
+           VALUES ($1,$2,$3,$4,$5,$6,$7,$8,'pending') RETURNING id`,
+          [user.id, firstName, lastName, str(b.otherNames, { max: 120 }), phoneNumber,
+           b.dateOfBirth || null, str(b.gender, { max: 20 }), str(b.physicalAddress, { max: 255 })]
+        );
+        const memberId = m.rows[0].id;
+        await client.query('UPDATE members SET an_number = $1 WHERE id = $2', ['AN' + String(memberId).padStart(4, '0'), memberId]);
+        await client.query(
+          'INSERT INTO membership_status_history (member_id, old_status, new_status, changed_by, reason) VALUES ($1,NULL,$2,$3,$4)',
+          [memberId, 'pending', user.id, 'Self registration']
+        );
+        await client.query('INSERT INTO constitution_acceptances (user_id, version_id, ip_address) VALUES ($1,$2,$3)', [user.id, versionId, String(req.ip || '').slice(0, 60)]);
+        await audit(client, user.id, 'REGISTER', 'member', memberId, { username, constitutionVersionId: versionId });
+        await client.query('COMMIT');
+        res.status(201).json({ token: sign(user), user: { id: user.id, username: user.username, role: user.role }, memberId, status: 'pending' });
+      } catch (err) {
+        try { await client.query('ROLLBACK'); } catch { /* ignore */ }
+        if (err && err.code === '23505') return res.status(409).json({ error: 'That username, email or phone number is already registered.' });
+        throw err;
+      } finally {
+        client.release();
+      }
+    } catch (err) { next(err); }
   });
 
   router.post('/login', async (req, res, next) => {
@@ -74,14 +101,33 @@ module.exports = function authRoutes(pool, config) {
       const login = str(b.username, { max: 255 });
       const password = typeof b.password === 'string' ? b.password : '';
       if (!login || !password) return res.status(400).json({ error: 'Username and password are required.' });
-      const r = await pool.query('SELECT id, username, role, password_hash, is_active, token_version FROM users WHERE username = $1 OR email = $2', [login, login.toLowerCase()]);
+      const r = await pool.query(
+        `SELECT u.id, u.username, u.role, u.password_hash, u.is_active, u.token_version, u.failed_logins, u.locked_until, m.status AS member_status
+         FROM users u LEFT JOIN members m ON m.user_id = u.id WHERE u.username = $1 OR u.email = $2`, [login, login.toLowerCase()]);
       const user = r.rows[0];
+      if (user && user.locked_until && new Date(user.locked_until) > new Date()) {
+        return res.status(429).json({ error: 'Too many failed attempts. Please wait ' + LOCK_MINUTES + ' minutes and try again.' });
+      }
       // Same response for unknown user and wrong password.
       const ok = user && user.is_active && await passwords.verifyPassword(password, user.password_hash);
       if (!ok) {
+        if (user) {
+          const fails = (user.failed_logins || 0) + 1;
+          if (fails >= MAX_FAILS) {
+            await pool.query('UPDATE users SET failed_logins = 0, locked_until = $1 WHERE id = $2', [new Date(Date.now() + LOCK_MINUTES * 60000), user.id]);
+            await audit(pool, user.id, 'LOGIN_LOCKED', 'user', user.id, null);
+          } else {
+            await pool.query('UPDATE users SET failed_logins = $1 WHERE id = $2', [fails, user.id]);
+          }
+        }
         await audit(pool, user ? user.id : null, 'LOGIN_FAILED', 'user', user ? user.id : null, null);
         return res.status(401).json({ error: 'Incorrect username or password.' });
       }
+      if (user.member_status === 'banned') {
+        await audit(pool, user.id, 'LOGIN_BLOCKED_BANNED', 'user', user.id, null);
+        return res.status(403).json({ error: 'This account cannot be used. Please contact the officers.' });
+      }
+      await pool.query('UPDATE users SET failed_logins = 0, locked_until = NULL WHERE id = $1', [user.id]);
       await audit(pool, user.id, 'LOGIN', 'user', user.id, null);
       res.json({ token: sign(user), user: { id: user.id, username: user.username, role: user.role } });
     } catch (err) { next(err); }

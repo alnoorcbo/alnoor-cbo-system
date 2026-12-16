@@ -13,6 +13,11 @@ const PERMISSIONS = {
   'offices.approve': 'Approve or reject office transfers',
   'permissions.manage': 'Change which role has which permission',
   'audit.view': 'Read the audit log',
+  'constitution.manage': 'Publish and replace the constitution',
+  'income.record': 'Record donations, grants, fines and other income',
+  'income.reverse': 'Reverse an income entry',
+  'income.view': 'See all donations, grants, fines and other income',
+  'projects.manage': 'Publish and update projects',
   'users.issue_reset': 'Issue a one-time password reset code to a member',
 };
 const OFFICE_ROLES = ROLES.filter(r => r !== 'Ordinary Member');

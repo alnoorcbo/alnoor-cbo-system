@@ -1,6 +1,6 @@
 const test = require('node:test');
 const assert = require('node:assert/strict');
-const { makePool } = require('./helpers');
+const { makePool, publishConstitution, withAcceptance } = require('./helpers');
 const { runMigrations } = require('../src/migrate');
 const { createApp } = require('../src/app');
 const { createOfficer } = require('../scripts/create-admin');
@@ -9,7 +9,7 @@ const config = { jwtSecret: 'z'.repeat(40), jwtExpiresIn: '1h', corsOrigin: fals
 let pool, server, base;
 
 async function call(method, path, body, token) {
-  const res = await fetch(base + path, { method, headers: { 'Content-Type': 'application/json', ...(token ? { Authorization: 'Bearer ' + token } : {}) }, body: body ? JSON.stringify(body) : undefined });
+  const res = await fetch(base + path, { method, headers: { 'Content-Type': 'application/json', ...(token ? { Authorization: 'Bearer ' + token } : {}) }, body: body ? JSON.stringify(withAcceptance(path, body)) : undefined });
   let json = null; try { json = await res.json(); } catch { /* none */ }
   return { status: res.status, body: json };
 }
@@ -17,6 +17,7 @@ const login = (u, p) => call('POST', '/api/auth/login', { username: u, password:
 
 test.before(async () => {
   pool = await makePool(); await runMigrations(pool);
+  await publishConstitution(pool);
   server = createApp(pool, config, { rateLimits: false }).listen(0);
   base = 'http://127.0.0.1:' + server.address().port;
   await createOfficer(pool, { username: 'chair', email: 'chair@example.com', password: 'chairperson-password-1', firstName: 'C', lastName: 'P', phone: '0700000001', role: 'Chairperson' });

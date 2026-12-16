@@ -1,5 +1,6 @@
 const ROLES = ['Chairperson', 'Assistant Chairperson', 'Secretary', 'Treasurer', 'Organizing Secretary', 'Ordinary Member'];
-const STATUSES = ['pending', 'active', 'inactive', 'suspended', 'exited'];
+const STATUSES = ['pending', 'active', 'inactive', 'suspended', 'exited', 'rejected', 'banned'];
+const REJECT_CODES = { fee_not_paid: 'Registration fee not paid', not_a_member: 'Not recognised as one of our members', other: 'Other reason' };
 
 function str(v, { min = 1, max = 255 } = {}) {
   if (typeof v !== 'string') return null;
@@ -33,7 +34,17 @@ function withDates(row) {
   const out = { ...row };
   if (out.contributionDate !== undefined) out.contributionDate = dateOnly(out.contributionDate);
   if (out.dateOfBirth !== undefined) out.dateOfBirth = dateOnly(out.dateOfBirth);
+  if (out.startDate !== undefined) out.startDate = dateOnly(out.startDate);
+  if (out.endDate !== undefined) out.endDate = dateOnly(out.endDate);
   return out;
 }
 
-module.exports = { ROLES, STATUSES, str, isDate, toCents, dateOnly, withDates };
+// Phone numbers are compared in one form so 0712 345 678, +254712345678 and 712345678 are the same number.
+function normPhone(v) {
+  let d = String(v || '').replace(/\D/g, '');
+  if (d.startsWith('254')) return d;
+  if (d.startsWith('0')) d = d.slice(1);
+  return d.length === 9 ? '254' + d : d;
+}
+
+module.exports = { ROLES, STATUSES, REJECT_CODES, normPhone, str, isDate, toCents, dateOnly, withDates };
