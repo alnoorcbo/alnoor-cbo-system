@@ -123,7 +123,7 @@
         ...field('Last name', 'lastName', 'text', { required: 'required' }),
         ...field('Phone number', 'phoneNumber', 'tel', { required: 'required' }),
         ...field('Email', 'email', 'email', { required: 'required', autocomplete: 'email' }),
-        ...field('Username', 'username', 'text', { required: 'required', autocomplete: 'username' }),
+        ...field('Username (optional: letters and numbers only, no @ or spaces. Leave empty and we make one from your email. You can also log in with your email.)', 'username', 'text', { autocomplete: 'off', autocapitalize: 'none', autocorrect: 'off', spellcheck: 'false' }),
         ...field('Password (at least 12 characters)', 'password', 'password', { required: 'required', minlength: '12', autocomplete: 'new-password' }),
         el('h2', {}, 'Our constitution'), conBox,
         el('p', {}, agree, ' ', el('label', { for: 'f_agree', style: 'display:inline' }, 'I have read the constitution and I agree to follow it.')),
@@ -144,7 +144,7 @@
         try {
           setSession(await api('POST', '/auth/register', {
             firstName: val(form, 'firstName'), lastName: val(form, 'lastName'), phoneNumber: val(form, 'phoneNumber'),
-            email: val(form, 'email'), username: val(form, 'username'), password: form.elements.password.value,
+            email: val(form, 'email'), username: val(form, 'username') || undefined, password: form.elements.password.value,
             acceptConstitution: true, constitutionVersionId: versionId }));
           showHome();
         } catch (err) { out.append(msg(err.message, true)); }
