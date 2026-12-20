@@ -15,7 +15,7 @@ function createApp(pool, config, { rateLimits = true } = {}) {
   app.use(express.json({ limit: '50kb' }));
 
   if (rateLimits) {
-    app.use('/api/auth', rateLimit({ windowMs: 15 * 60 * 1000, limit: 30, standardHeaders: true, legacyHeaders: false }));
+    app.use('/api/auth', rateLimit({ windowMs: 15 * 60 * 1000, limit: 100, standardHeaders: true, legacyHeaders: false }));
   }
 
   // Nothing under /api is ever stored by a browser or a shared computer's cache.

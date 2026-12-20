@@ -41,13 +41,18 @@
 
   async function api(method, path, body) {
     const token = store.get('alnoor_token');
-    const res = await fetch('/api' + path, {
-      method,
-      headers: { 'Content-Type': 'application/json', ...(token ? { Authorization: 'Bearer ' + token } : {}) },
-      body: body ? JSON.stringify(body) : undefined,
-    });
+    const WAKING = 'The server is not answering yet. If nobody has used the site for a while it is waking up. Wait one minute, then try again.';
+    let res;
+    try {
+      res = await fetch('/api' + path, {
+        method,
+        headers: { 'Content-Type': 'application/json', ...(token ? { Authorization: 'Bearer ' + token } : {}) },
+        body: body ? JSON.stringify(body) : undefined,
+      });
+    } catch { throw new Error(WAKING); }
     let data = null;
     try { data = await res.json(); } catch { /* empty */ }
+    if (!data && [502, 503, 504].includes(res.status)) throw new Error(WAKING);
     if (res.status === 401 && token) { logout(); throw new Error('Session expired. Please log in again.'); }
     if (!res.ok) {
       const d = data && data.details ? ' ' + data.details.join('; ') : '';
@@ -123,13 +128,16 @@
         ...field('Last name', 'lastName', 'text', { required: 'required' }),
         ...field('Phone number', 'phoneNumber', 'tel', { required: 'required' }),
         ...field('Email', 'email', 'email', { required: 'required', autocomplete: 'email' }),
-        ...field('Username (optional: letters and numbers only, no @ or spaces. Leave empty and we make one from your email. You can also log in with your email.)', 'username', 'text', { autocomplete: 'off', autocapitalize: 'none', autocorrect: 'off', spellcheck: 'false' }),
+        ...field('Choose a login name (letters and numbers, no spaces, no @). You can also log in with your email.', 'loginName', 'text', { required: 'required', pattern: '[A-Za-z0-9_.]{3,30}', title: 'Use 3 to 30 letters or numbers, for example william.mugo. Do not use your email address.', placeholder: 'for example william.mugo', autocomplete: 'off', autocapitalize: 'none', autocorrect: 'off', spellcheck: 'false' }),
         ...field('Password (at least 12 characters)', 'password', 'password', { required: 'required', minlength: '12', autocomplete: 'new-password' }),
         el('h2', {}, 'Our constitution'), conBox,
         el('p', {}, agree, ' ', el('label', { for: 'f_agree', style: 'display:inline' }, 'I have read the constitution and I agree to follow it.')),
         submit,
         el('p', {}, 'Already registered? ', el('button', { type: 'button', class: 'link', onclick: () => showAuth('login') }, 'Log in')));
-      api('GET', '/constitution/current').then(d => {
+      function loadConstitution(attempt) {
+        clear(conBox); conBox.className = 'msg';
+        conBox.append(attempt === 1 ? 'Checking the constitution...' : 'The server is waking up. Please wait, trying again (' + attempt + ' of 8)...');
+        api('GET', '/constitution/current').then(d => {
         clear(conBox);
         if (!d.current) { conBox.className = 'msg err'; conBox.append('Registration is not open yet. The officers have not published the constitution.'); return; }
         versionId = d.current.id;
@@ -137,14 +145,22 @@
           el('a', { href: '/api/constitution/current/file', target: '_blank', rel: 'noopener' }, 'Open and read it'),
           el('div', { class: 'sub' }, 'It opens in a new tab. Please read it before you agree.'));
         submit.removeAttribute('disabled');
-      }).catch(() => { clear(conBox); conBox.className = 'msg err'; conBox.append('Could not load the constitution. Check your connection and reload.'); });
+        }).catch(() => {
+          if (attempt < 8) { setTimeout(() => loadConstitution(attempt + 1), 8000); return; }
+          clear(conBox); conBox.className = 'msg err';
+          conBox.append('Could not reach the server. Check your connection, then ', el('button', { type: 'button', class: 'link', onclick: () => loadConstitution(1) }, 'try again'), '.');
+        });
+      }
+      loadConstitution(1);
+      // Some phones fill this box with the saved email. Clear it so the person chooses a name.
+      for (const ms of [300, 1200, 3000]) setTimeout(() => { const f = form.elements.loginName; if (f && f.value.includes('@') && document.activeElement !== f) f.value = ''; }, ms);
       form.addEventListener('submit', async e => {
         e.preventDefault(); clear(out);
         if (!agree.checked) { out.append(msg('You must tick the box to agree to the constitution.', true)); return; }
         try {
           setSession(await api('POST', '/auth/register', {
             firstName: val(form, 'firstName'), lastName: val(form, 'lastName'), phoneNumber: val(form, 'phoneNumber'),
-            email: val(form, 'email'), username: val(form, 'username') || undefined, password: form.elements.password.value,
+            email: val(form, 'email'), username: val(form, 'loginName'), password: form.elements.password.value,
             acceptConstitution: true, constitutionVersionId: versionId }));
           showHome();
         } catch (err) { out.append(msg(err.message, true)); }

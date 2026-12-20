@@ -16,16 +16,16 @@ module.exports = function authRoutes(pool, config) {
   router.post('/register', async (req, res, next) => {
     const b = req.body || {};
     const email = str(b.email, { max: 255 });
-    // The username is optional. Spaces and hyphens are turned into dots; if it is left empty, one is made from the email.
+    // Spaces and hyphens in the login name are turned into dots, so "william mugo" becomes "william.mugo".
     const typed = typeof b.username === 'string' ? b.username.trim().replace(/[\s-]+/g, '.') : '';
-    let username = typed ? str(typed, { min: 3, max: 30 }) : null;
+    const username = str(typed, { min: 3, max: 30 });
     const firstName = str(b.firstName, { max: 80 });
     const lastName = str(b.lastName, { max: 80 });
     const phoneNumber = str(b.phoneNumber, { min: 7, max: 30 });
     const password = typeof b.password === 'string' ? b.password : '';
 
     const errors = [];
-    if (typed && (!username || !/^[A-Za-z0-9_.]+$/.test(username))) errors.push('username must be 3-30 letters, digits, _ or . (no @ and no spaces). You can leave it empty and one will be made from your email');
+    if (!username || !/^[A-Za-z0-9_.]+$/.test(username)) errors.push('choose a login name of 3-30 letters or digits (a dot or underscore is allowed), for example william.mugo. It cannot be an email address');
     if (!email || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) errors.push('a valid email is required');
     if (!passwords.isValid(password)) errors.push(passwords.RULE);
     if (!firstName) errors.push('firstName is required');
@@ -56,16 +56,6 @@ module.exports = function authRoutes(pool, config) {
         return res.status(409).json({ error: 'That username, email or phone number is already registered.' });
       }
 
-      if (!username) {
-        let base = email.split('@')[0].toLowerCase().replace(/[^a-z0-9_.]+/g, '.').replace(/\.{2,}/g, '.').replace(/^\.+|\.+$/g, '').slice(0, 24);
-        if (base.length < 3) base = (base + 'member').slice(0, 24);
-        username = base;
-        for (let i = 0; i < 20; i++) {
-          const taken = await pool.query('SELECT 1 FROM users WHERE username = $1', [username]);
-          if (!taken.rows.length) break;
-          username = base + Math.floor(100 + Math.random() * 900);
-        }
-      }
       const hash = await passwords.hashPassword(password);
       const client = await pool.connect();
       try {

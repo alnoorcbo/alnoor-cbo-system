@@ -14,7 +14,7 @@ async function call(method, path, body, token) {
   return { status: res.status, body: json };
 }
 let n = 0;
-const reg = extra => call('POST', '/api/auth/register', { email: 'x@example.com', password: PW, firstName: 'A', lastName: 'B', phoneNumber: '07' + String(20000000 + (++n)), acceptConstitution: true, constitutionVersionId: cur, ...extra });
+const reg = extra => call('POST', '/api/auth/register', { email: 'x' + (++n) + '@example.com', password: PW, firstName: 'A', lastName: 'B', phoneNumber: '07' + String(20000000 + n), acceptConstitution: true, constitutionVersionId: cur, ...extra });
 
 test.before(async () => {
   pool = await makePool(); await runMigrations(pool);
@@ -28,25 +28,26 @@ test.before(async () => {
 });
 test.after(async () => { server.close(); await pool.end(); });
 
-test('the username is optional: it is made from the email, and is always unique', async () => {
-  const a = await reg({ email: 'William.Mugo199@gmail.com' });
-  assert.equal(a.status, 201); assert.equal(a.body.user.username, 'william.mugo199');
-  const b = await reg({ email: 'william.mugo199@yahoo.com' });          // same start, different person
-  assert.equal(b.status, 201); assert.notEqual(b.body.user.username, 'william.mugo199'); assert.match(b.body.user.username, /^william\.mugo199\d{3}$/);
-  const c = await reg({ email: 'a@example.org' });                      // very short start
-  assert.equal(c.status, 201); assert.ok(c.body.user.username.length >= 3);
+test('a login name is required, and an email address or odd characters are refused with a clear message', async () => {
+  const none = await reg({});
+  assert.equal(none.status, 400); assert.match(none.body.details.join(' '), /choose a login name/);
+  const email = await reg({ username: 'william@gmail.com' });             // what a phone's autofill does
+  assert.equal(email.status, 400); assert.match(email.body.details.join(' '), /cannot be an email/);
+  assert.equal((await reg({ username: 'ab' })).status, 400);
+  assert.equal((await reg({ username: 'peter!kamau' })).status, 400);
 });
 
-test('a typed username is cleaned up, and an email or other bad characters are refused with a clear message', async () => {
-  const ok = await reg({ email: 'p1@example.com', username: 'Peter Kamau-Njoroge' });
+test('spaces and hyphens become dots; a name that is taken is refused; no half-created account is left behind', async () => {
+  const ok = await reg({ username: 'Peter Kamau-Njoroge' });
   assert.equal(ok.status, 201); assert.equal(ok.body.user.username, 'Peter.Kamau.Njoroge');
-  const bad = await reg({ email: 'p2@example.com', username: 'peter@gmail.com' });
-  assert.equal(bad.status, 400); assert.match(bad.body.details.join(' '), /leave it empty/);
-  assert.equal((await reg({ email: 'p3@example.com', username: 'ab' })).status, 400);
-  assert.equal((await reg({ email: 'p4@example.com', username: 'Peter.Kamau.Njoroge' })).status, 409); // already taken
+  assert.equal((await reg({ username: 'Peter.Kamau.Njoroge' })).status, 409);
+  const count = Number((await pool.query("SELECT COUNT(*) AS n FROM users WHERE username = 'Peter.Kamau.Njoroge'")).rows[0].n);
+  assert.equal(count, 1);
 });
 
-test('a member can log in with the generated username or with the email', async () => {
-  assert.equal((await call('POST', '/api/auth/login', { username: 'william.mugo199', password: PW })).status, 200);
-  assert.equal((await call('POST', '/api/auth/login', { username: 'William.Mugo199@gmail.com', password: PW })).status, 200);
+test('a member can log in with the login name or with the email', async () => {
+  const email = 'login.test@example.com';
+  assert.equal((await reg({ username: 'login.test', email })).status, 201);
+  assert.equal((await call('POST', '/api/auth/login', { username: 'login.test', password: PW })).status, 200);
+  assert.equal((await call('POST', '/api/auth/login', { username: 'Login.Test@Example.com', password: PW })).status, 200);
 });
